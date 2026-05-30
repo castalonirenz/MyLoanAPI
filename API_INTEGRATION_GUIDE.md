@@ -98,6 +98,14 @@ Body:
 ### `GET /loans`
 Protected. Returns all user loans.
 
+Optional query parameters:
+- `status`: filter loans by status. Accepted values are `pending`, `ongoing`, and `completed`.
+
+Examples:
+- `GET /loans?status=pending`
+- `GET /loans?status=ongoing`
+- `GET /loans?status=completed`
+
 ### `POST /loans`
 Protected.
 Body:

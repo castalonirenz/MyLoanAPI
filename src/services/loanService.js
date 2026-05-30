@@ -11,6 +11,7 @@ const {
 } = require('../utils/decimal');
 
 const STATUS_FLOW = ['pending', 'ongoing', 'completed'];
+const FILTERABLE_STATUSES = new Set(STATUS_FLOW);
 
 function normalizeStatus(value) {
   return String(value || '').toLowerCase();
@@ -52,8 +53,14 @@ function formatLoan(loan) {
 }
 
 class LoanService {
-  static async listLoans(userId) {
-    const loans = await LoanModel.findAllByUserId(userId);
+  static async listLoans(userId, filters = {}) {
+    const status = filters.status ? normalizeStatus(filters.status) : null;
+
+    if (status && !FILTERABLE_STATUSES.has(status)) {
+      throw new HttpError(422, 'Invalid loan status filter.');
+    }
+
+    const loans = await LoanModel.findAllByUserId(userId, { status });
     return loans.map(formatLoan);
   }
 

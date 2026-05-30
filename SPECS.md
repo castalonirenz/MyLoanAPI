@@ -46,7 +46,7 @@ GET    /api/user
 ### 3.2 Loans
 
 ```
-GET    /api/loans
+GET    /api/loans?status={pending|ongoing|completed}
 POST   /api/loans
 GET    /api/loans/{id}
 PUT    /api/loans/{id}
@@ -142,6 +142,7 @@ Rules:
 ### Immutability
 
 * Only Pending loans can be edited
+* Loan lists can be filtered by status using `GET /api/loans?status=pending`, `ongoing`, or `completed`
 
 ### Balance Calculation
 

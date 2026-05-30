@@ -1,5 +1,5 @@
 const express = require('express');
-const { body, param } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const loanController = require('../controllers/loanController');
 const authMiddleware = require('../middleware/authMiddleware');
 const validateRequest = require('../middleware/validateRequest');
@@ -21,7 +21,18 @@ const loanValidationRules = [
 
 router.use(authMiddleware);
 
-router.get('/loans', loanController.listLoans);
+router.get(
+  '/loans',
+  [
+    query('status')
+      .optional()
+      .customSanitizer((value) => String(value).toLowerCase())
+      .isIn(['pending', 'ongoing', 'completed'])
+      .withMessage('Status must be pending, ongoing, or completed.')
+  ],
+  validateRequest,
+  loanController.listLoans
+);
 
 router.post('/loans', loanValidationRules, validateRequest, loanController.createLoan);
 

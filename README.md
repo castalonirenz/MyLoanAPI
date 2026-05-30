@@ -57,7 +57,7 @@ The server defaults to `http://localhost:4000`.
 
 ### Loans
 
-- `GET /api/loans`
+- `GET /api/loans` (optional `?status=pending|ongoing|completed`)
 - `POST /api/loans`
 - `GET /api/loans/:id`
 - `PUT /api/loans/:id`

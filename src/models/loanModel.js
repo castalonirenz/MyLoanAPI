@@ -65,6 +65,15 @@ const loanSchema = new mongoose.Schema(
 
 const Loan = mongoose.models.Loan || mongoose.model('Loan', loanSchema);
 
+function statusVariants(status) {
+  if (!status) {
+    return null;
+  }
+
+  const normalized = String(status).toLowerCase();
+  return [normalized, normalized.charAt(0).toUpperCase() + normalized.slice(1)];
+}
+
 function toLoanDTO(loanDoc, totalPaid = '0.00') {
   if (!loanDoc) {
     return null;
@@ -100,8 +109,15 @@ class LoanModel {
     return this.findByIdAndUserId(String(loan._id), String(payload.userId));
   }
 
-  static async findAllByUserId(userId) {
-    const loans = await Loan.find({ userId }).sort({ createdAt: -1, _id: -1 }).lean();
+  static async findAllByUserId(userId, filters = {}) {
+    const query = { userId };
+    const statuses = statusVariants(filters.status);
+
+    if (statuses) {
+      query.status = { $in: statuses };
+    }
+
+    const loans = await Loan.find(query).sort({ createdAt: -1, _id: -1 }).lean();
     const totals = await PaymentModel.getTotalPaidByLoanIds(loans.map((loan) => String(loan._id)));
 
     return loans.map((loan) => {

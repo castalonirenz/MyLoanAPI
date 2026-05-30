@@ -2,7 +2,9 @@ const asyncHandler = require('../utils/asyncHandler');
 const LoanService = require('../services/loanService');
 
 exports.listLoans = asyncHandler(async (req, res) => {
-  const loans = await LoanService.listLoans(req.user.id);
+  const loans = await LoanService.listLoans(req.user.id, {
+    status: req.query.status
+  });
 
   res.json({
     success: true,
