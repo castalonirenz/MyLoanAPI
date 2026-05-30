@@ -14,6 +14,16 @@ function normalizeParticipantNames(participants) {
     .filter((name) => name.length > 0);
 }
 
+function normalizeSplitItems(splitItems) {
+  if (!Array.isArray(splitItems)) {
+    return [];
+  }
+
+  return splitItems
+    .map((item) => String(item || '').trim())
+    .filter((item) => item.length > 0);
+}
+
 function normalizeSplitMode(value) {
   const mode = String(value || 'equal').toLowerCase();
   return ALLOWED_SPLIT_MODES.includes(mode) ? mode : 'equal';
@@ -54,14 +64,36 @@ function sanitizeStoredParticipantShares(participantShares) {
       const name = String(item?.name || '').trim();
 
       try {
+        const items = Array.isArray(item?.items)
+          ? item.items
+              .map((shareItem) => {
+                const itemName = String(shareItem?.name || shareItem?.item || '').trim();
+
+                try {
+                  return {
+                    name: itemName,
+                    amount: normalizeAmount(shareItem?.amount || 0)
+                  };
+                } catch (_error) {
+                  return {
+                    name: itemName,
+                    amount: null
+                  };
+                }
+              })
+              .filter((shareItem) => shareItem.name.length > 0 && shareItem.amount !== null)
+          : [];
+
         return {
           name,
-          amount: normalizeAmount(item?.amount || 0)
+          amount: normalizeAmount(item?.amount || 0),
+          items
         };
       } catch (_error) {
         return {
           name,
-          amount: null
+          amount: null,
+          items: []
         };
       }
     })
@@ -96,10 +128,11 @@ function resolveStoredSplit(expenseDoc) {
     splitMode = 'equal';
     participantShares = buildEqualParticipantShares(amount, participants);
   } else {
-    const shareMap = new Map(participantShares.map((share) => [share.name, share.amount]));
+    const shareMap = new Map(participantShares.map((share) => [share.name, share]));
     participantShares = participants.map((name) => ({
       name,
-      amount: shareMap.get(name)
+      amount: shareMap.get(name).amount,
+      items: shareMap.get(name).items || []
     }));
   }
 
@@ -138,6 +171,22 @@ const sharedExpenseSchema = new mongoose.Schema(
       trim: true,
       maxlength: 500
     },
+    splitItems: {
+      type: [
+        {
+          type: String,
+          trim: true,
+          maxlength: 100
+        }
+      ],
+      default: [],
+      validate: {
+        validator(value) {
+          return Array.isArray(value) && value.length <= 50;
+        },
+        message: 'split_items must contain at most 50 items.'
+      }
+    },
     participants: {
       type: [
         {
@@ -173,6 +222,26 @@ const sharedExpenseSchema = new mongoose.Schema(
             amount: {
               type: String,
               required: true
+            },
+            items: {
+              type: [
+                new mongoose.Schema(
+                  {
+                    name: {
+                      type: String,
+                      required: true,
+                      trim: true,
+                      maxlength: 100
+                    },
+                    amount: {
+                      type: String,
+                      required: true
+                    }
+                  },
+                  { _id: false }
+                )
+              ],
+              default: []
             }
           },
           { _id: false }
@@ -217,11 +286,16 @@ function toSharedExpenseDTO(expenseDoc) {
     title: expenseDoc.title,
     amount: Number(normalized.amount),
     description: expenseDoc.description || '',
+    split_items: normalizeSplitItems(expenseDoc.splitItems),
     participants: normalized.participants,
     split_mode: normalized.splitMode,
     participant_shares: normalized.participantShares.map((share) => ({
       name: share.name,
-      amount: Number(share.amount)
+      amount: Number(share.amount),
+      items: (share.items || []).map((item) => ({
+        name: item.name,
+        amount: Number(item.amount)
+      }))
     })),
     share_per_person: Number(normalized.sharePerPerson),
     created_by: String(expenseDoc.userId),
@@ -267,6 +341,7 @@ class SharedExpenseModel {
     title,
     amount,
     description,
+    splitItems,
     participants,
     splitMode,
     participantShares,
@@ -277,6 +352,7 @@ class SharedExpenseModel {
       title,
       amount,
       description,
+      splitItems,
       participants,
       splitMode,
       participantShares,
@@ -293,6 +369,7 @@ class SharedExpenseModel {
         title: payload.title,
         amount: payload.amount,
         description: payload.description,
+        splitItems: payload.splitItems,
         participants: payload.participants,
         splitMode: payload.splitMode,
         participantShares: payload.participantShares,

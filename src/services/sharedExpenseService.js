@@ -29,6 +29,59 @@ function sanitizeParticipants(participants) {
     .filter((participant) => participant.length > 0);
 }
 
+function sanitizeSplitItems(splitItems) {
+  if (!Array.isArray(splitItems)) {
+    return [];
+  }
+
+  return splitItems
+    .map((item) => String(item || '').trim())
+    .filter((item) => item.length > 0);
+}
+
+function validateSplitItems(splitItems) {
+  if (splitItems.length > 50) {
+    throw new HttpError(422, 'split_items must contain at most 50 items.');
+  }
+
+  if (splitItems.some((item) => item.length > 100)) {
+    throw new HttpError(422, 'split item names must be at most 100 characters.');
+  }
+}
+
+function normalizeParticipantShareItems(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  if (items.length > 50) {
+    throw new HttpError(422, 'participant_shares items must contain at most 50 items.');
+  }
+
+  return items.map((item) => {
+    const name = String(item?.name || item?.item || '').trim();
+
+    if (!name) {
+      throw new HttpError(422, 'participant_shares item name is required.');
+    }
+
+    if (name.length > 100) {
+      throw new HttpError(422, 'participant_shares item names must be at most 100 characters.');
+    }
+
+    const amount = normalizeAmount(item?.amount);
+
+    if (Number(amount) < 0) {
+      throw new HttpError(422, 'participant_shares item amount must be zero or greater.');
+    }
+
+    return {
+      name,
+      amount
+    };
+  });
+}
+
 function ensureUniqueParticipants(participants) {
   const unique = new Set(participants);
 
@@ -79,15 +132,26 @@ function normalizeParticipantSharesInput(participantShares) {
       throw new HttpError(422, 'participant_shares name must be at most 100 characters.');
     }
 
-    const amount = normalizeAmount(item?.amount);
+    const items = normalizeParticipantShareItems(item?.items);
+    const itemTotalCents = items.reduce((sum, shareItem) => sum + toCents(shareItem.amount), 0);
+    const amount = items.length > 0 ? fromCents(itemTotalCents) : normalizeAmount(item?.amount);
 
     if (Number(amount) < 0) {
       throw new HttpError(422, 'participant_shares amount must be zero or greater.');
     }
 
+    if (items.length > 0 && hasField(item, 'amount')) {
+      const providedAmount = normalizeAmount(item.amount);
+
+      if (Math.abs(toCents(providedAmount) - itemTotalCents) > SHARE_SUM_TOLERANCE_CENTS) {
+        throw new HttpError(422, 'participant_shares amount must equal the sum of item amounts.');
+      }
+    }
+
     return {
       name,
-      amount
+      amount,
+      items
     };
   });
 }
@@ -110,7 +174,8 @@ function buildEqualParticipantShares(amount, participants) {
 
     return {
       name: participant,
-      amount: fromCents(cents)
+      amount: fromCents(cents),
+      items: []
     };
   });
 }
@@ -146,10 +211,11 @@ function validateParticipantShares(participants, participantShares, amount) {
 }
 
 function orderSharesByParticipants(participants, participantShares) {
-  const shareMap = new Map(participantShares.map((share) => [share.name, share.amount]));
+  const shareMap = new Map(participantShares.map((share) => [share.name, share]));
   return participants.map((participant) => ({
     name: participant,
-    amount: shareMap.get(participant)
+    amount: shareMap.get(participant).amount,
+    items: shareMap.get(participant).items || []
   }));
 }
 
@@ -199,17 +265,29 @@ function toDateStamp(dateValue) {
 
 function formatParticipantShares(participantShares) {
   return participantShares
-    .map((share) => `${share.name}:${Number(share.amount).toFixed(2)}`)
+    .map((share) => {
+      const items = (share.items || [])
+        .map((item) => `${item.name}:${Number(item.amount).toFixed(2)}`)
+        .join('|');
+      return items
+        ? `${share.name}:${Number(share.amount).toFixed(2)} [${items}]`
+        : `${share.name}:${Number(share.amount).toFixed(2)}`;
+    })
     .join('; ');
+}
+
+function formatSplitItems(splitItems) {
+  return (splitItems || []).join('; ');
 }
 
 function buildCsvExport(rows) {
   const csvRows = [
-    ['Title', 'Amount', 'Split Mode', 'Participants', 'Participant Shares', 'Created At'],
+    ['Title', 'Amount', 'Split Mode', 'Split Items', 'Participants', 'Participant Shares', 'Created At'],
     ...rows.map((row) => [
       row.title,
       Number(row.amount).toFixed(2),
       row.split_mode,
+      formatSplitItems(row.split_items),
       (row.participants || []).join(', '),
       formatParticipantShares(row.participant_shares || []),
       row.created_at
@@ -235,6 +313,7 @@ function buildPdfExportLines(rows) {
     lines.push(
       `${toDateStamp(row.created_at)} | ${row.title} | ${Number(row.amount).toFixed(2)} | ${row.split_mode}`
     );
+    lines.push(`Items: ${formatSplitItems(row.split_items)}`);
     lines.push(`Shares: ${formatParticipantShares(row.participant_shares || [])}`);
   }
 
@@ -281,6 +360,7 @@ function buildWritePayload(payload) {
   const title = String(payload.title || '').trim();
   const amount = normalizeAmount(payload.amount);
   const description = payload.description ? String(payload.description).trim() : '';
+  const splitItems = sanitizeSplitItems(payload.split_items);
   const participants = sanitizeParticipants(payload.participants);
   const splitMode = hasField(payload, 'split_mode')
     ? normalizeSplitMode(payload.split_mode)
@@ -289,6 +369,8 @@ function buildWritePayload(payload) {
   if (!title) {
     throw new HttpError(422, 'title is required.');
   }
+
+  validateSplitItems(splitItems);
 
   if (participants.length < 1) {
     throw new HttpError(422, 'participants must contain at least one participant.');
@@ -303,6 +385,10 @@ function buildWritePayload(payload) {
     throw new HttpError(422, 'participant_shares is required when split_mode is custom.');
   }
 
+  if (splitMode === 'custom' && providedShares.some((share) => share.items.length < 1) && splitItems.length < 1) {
+    throw new HttpError(422, 'participant_shares items are required for custom itemized splits.');
+  }
+
   if (hasParticipantShares) {
     validateParticipantShares(participants, providedShares, amount);
   }
@@ -314,10 +400,16 @@ function buildWritePayload(payload) {
 
   const sharePerPerson = calculateSharePerPerson(amount, participants.length);
 
+  const derivedSplitItems =
+    splitItems.length > 0
+      ? splitItems
+      : participantShares.flatMap((share) => share.items || []).map((item) => item.name);
+
   return {
     title,
     amount,
     description,
+    splitItems: derivedSplitItems,
     participants,
     splitMode,
     participantShares,
@@ -513,10 +605,15 @@ class SharedExpenseService {
         title: doc.title,
         amount: Number(normalizeAmount(doc.amount || 0)),
         split_mode: normalizedSplit.splitMode,
+        split_items: sanitizeSplitItems(doc.splitItems),
         participants: normalizedSplit.participants,
         participant_shares: normalizedSplit.participantShares.map((share) => ({
           name: share.name,
-          amount: Number(share.amount)
+          amount: Number(share.amount),
+          items: (share.items || []).map((item) => ({
+            name: item.name,
+            amount: Number(item.amount)
+          }))
         })),
         created_at: new Date(doc.createdAt).toISOString()
       };

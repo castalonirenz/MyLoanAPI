@@ -61,6 +61,19 @@ POST   /api/loans/{id}/payments
 GET    /api/loans/{id}/history
 ```
 
+### 3.4 Shared Expenses
+
+```
+GET    /api/expenses/shared
+POST   /api/expenses/shared
+GET    /api/expenses/shared/{id}
+PUT    /api/expenses/shared/{id}
+DELETE /api/expenses/shared/{id}
+GET    /api/expenses/shared/summary
+GET    /api/expenses/shared/settlement
+GET    /api/expenses/shared/export?format={csv|pdf}
+```
+
 ---
 
 ## 4. Core Features
@@ -95,6 +108,12 @@ Rules:
 
 * JWT/Sanctum authentication
 * User dashboard summary
+
+### 4.5 Shared Expense Tracking
+
+* Equal and custom split modes
+* Custom splits support item rows under each specific participant
+* Custom itemized splits require participant shares that match participants and item amounts that total the expense amount
 
 ---
 
@@ -135,6 +154,22 @@ Rules:
 * balance_after
 * created_at
 
+### Shared Expenses
+
+* id
+* user_id
+* title
+* amount
+* description
+* split_items
+* participants
+* split_mode
+* participant_shares
+* participant_shares.items
+* share_per_person
+* created_at
+* updated_at
+
 ---
 
 ## 6. Business Logic
@@ -155,6 +190,12 @@ remaining = total_receivable - total_payments
 ### Transactions
 
 * Use DB transactions for payments and updates
+
+### Shared Expense Splits
+
+* Equal splits automatically divide the amount across participants
+* Custom itemized splits derive participant amounts from their item rows
+* `split_items` is returned as a flattened compatibility list, while `participant_shares[].items` drives shared expense detail and edit views
 
 ---
 

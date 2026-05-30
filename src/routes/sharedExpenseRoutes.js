@@ -22,6 +22,18 @@ const sharedExpenseWriteValidationRules = [
     .withMessage('description must be text.')
     .isLength({ max: 500 })
     .withMessage('description must be at most 500 characters.'),
+  body('split_items')
+    .optional()
+    .isArray({ min: 1, max: 50 })
+    .withMessage('split_items must be an array with 1 to 50 items.'),
+  body('split_items.*')
+    .isString()
+    .withMessage('each split item must be text.')
+    .trim()
+    .notEmpty()
+    .withMessage('split item names cannot be empty.')
+    .isLength({ max: 100 })
+    .withMessage('split item names must be at most 100 characters.'),
   body('participants')
     .isArray({ min: 1, max: 20 })
     .withMessage('participants must be an array with 1 to 20 items.')
@@ -63,7 +75,24 @@ const sharedExpenseWriteValidationRules = [
   body('participant_shares.*.amount')
     .optional()
     .isFloat({ min: 0 })
-    .withMessage('participant_shares amount must be zero or greater.')
+    .withMessage('participant_shares amount must be zero or greater.'),
+  body('participant_shares.*.items')
+    .optional()
+    .isArray({ min: 1, max: 50 })
+    .withMessage('participant_shares items must be an array with 1 to 50 items.'),
+  body('participant_shares.*.items.*.name')
+    .optional()
+    .isString()
+    .withMessage('participant_shares item name must be text.')
+    .trim()
+    .notEmpty()
+    .withMessage('participant_shares item name is required.')
+    .isLength({ max: 100 })
+    .withMessage('participant_shares item names must be at most 100 characters.'),
+  body('participant_shares.*.items.*.amount')
+    .optional()
+    .isFloat({ min: 0 })
+    .withMessage('participant_shares item amount must be zero or greater.')
 ];
 
 router.get(

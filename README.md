@@ -69,6 +69,17 @@ The server defaults to `http://localhost:4000`.
 - `POST /api/loans/:id/payments`
 - `GET /api/loans/:id/history`
 
+### Shared Expenses
+
+- `GET /api/expenses/shared`
+- `POST /api/expenses/shared` (supports `participant_shares[].items`)
+- `GET /api/expenses/shared/:id`
+- `PUT /api/expenses/shared/:id` (supports `participant_shares[].items`)
+- `DELETE /api/expenses/shared/:id`
+- `GET /api/expenses/shared/summary`
+- `GET /api/expenses/shared/settlement`
+- `GET /api/expenses/shared/export?format=csv|pdf`
+
 ## Notes
 
 - Set `MONGO_URI` in `.env` to your local or hosted MongoDB connection string.
